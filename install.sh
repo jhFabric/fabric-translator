@@ -16,7 +16,7 @@
 
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/fabric-translator"
 BIN="$HOME/.local/bin"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -40,7 +40,7 @@ if [[ $mode != install ]]; then
   qs -p "$DATA/ui" ipc call translator hide >/dev/null 2>&1 || true
   pkill -f "qs -p $DATA/ui" 2>/dev/null || true
   rm -f "$BIN/fabric-translator" "$APPS/fabric-translator.desktop"
-  rm -rf "$DATA/ui" "$DATA/backend" "$DATA/bin" "$DATA/venv"
+  rm -rf "$DATA/ui" "$DATA/backend" "$DATA/bin" "$DATA/venv" "$DATA/install.sh"
   [[ $mode == purge ]] && rm -rf "$DATA" "$CONF"
   echo "fabric-translator removed${mode/uninstall/ (downloaded pairs kept in $DATA)}"
   exit 0
@@ -57,7 +57,8 @@ for d in ui backend bin; do
   rm -rf "${DATA:?}/$d"
   cp -r "$REPO/$d" "$DATA/$d"
 done
-chmod +x "$DATA/bin/fabric-translator"
+cp "$REPO/install.sh" "$DATA/install.sh"     # so --uninstall works without the checkout
+chmod +x "$DATA/bin/fabric-translator" "$DATA/install.sh"
 ln -sfn "$DATA/bin/fabric-translator" "$BIN/fabric-translator"
 
 echo ":: Python environment → $DATA/venv"

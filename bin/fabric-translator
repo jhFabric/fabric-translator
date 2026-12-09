@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#
+# fabric-translator — open, close, or drive the offline translator.
+#
+#   fabric-translator               toggle the translator card (start it if needed)
+#   fabric-translator show | hide
+#   fabric-translator translate de en "Text"   one translation, as JSON
+#   fabric-translator install de fr            download and build a language pair
+#   fabric-translator remove de fr
+#   fabric-translator langs                    languages and installed pairs, as JSON
+#
+# The card is a resident Quickshell instance: the first call starts it, every
+# later one only toggles it over IPC, so it is there the moment the key is
+# pressed. Code and data live in ${XDG_DATA_HOME:-~/.local/share}/fabric-translator
+# (install.sh); run from a checkout, the checkout's ui/ and backend/ are used.
+
+set -uo pipefail
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+ROOT="$(dirname "$(dirname "$SELF")")"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/fabric-translator"
+UI="$ROOT/ui"
+BACKEND="$ROOT/backend/translator.py"
+PY="$DATA/venv/bin/python"
+
+die() { printf 'fabric-translator: %s\n' "$1" >&2; command -v notify-send >/dev/null && notify-send "Translator" "$1"; exit 1; }
+
+cmd="${1:-toggle}"
+case "$cmd" in
+  toggle | show | hide)
+    command -v qs >/dev/null || die "Quickshell (qs) is not installed."
+    qs -p "$UI" ipc call translator "$cmd" >/dev/null 2>&1 && exit 0
+    [[ "$cmd" == hide ]] && exit 0
+    [[ -x "$PY" ]] || die "Not installed yet: run install.sh from the fabric-translator repository."
+    # Started with the card open; detached from this shell (as its own
+    # unit in a uwsm session, like every other app on Fabric OS).
+    if command -v uwsm >/dev/null && uwsm check is-active >/dev/null 2>&1; then
+      exec uwsm app -- qs -p "$UI"
+    fi
+    exec setsid -f qs -p "$UI" >/dev/null 2>&1 </dev/null
+    ;;
+  serve | translate | install | remove | langs)
+    [[ -x "$PY" ]] || die "No Python environment at $DATA/venv: run install.sh first."
+    exec "$PY" -I "$BACKEND" "$@"
+    ;;
+  -h | --help | help)
+    sed -n '3,16p' "$SELF" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    die "unknown command '$cmd' (try --help)"
+    ;;
+esac

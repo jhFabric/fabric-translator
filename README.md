@@ -7,7 +7,7 @@ Fabric OS feature list, but standalone: it needs Quickshell, Python 3 and a
 Wayland compositor with layer-shell (Hyprland, Sway, niri, KDE …).
 
 ```
-┌ 󰗊 Deutsch → English ┐┌ ⇄ ┐┌ From ┐┌ To ┐
+┌ 󰗊 Deutsch → English ┐┌ ⇄ English → Deutsch ┐┌ From ┐┌ To ┐
 │ ┌──────────────────────────────────────┐ │
 │ │ Das ist nicht mein Bier.       24/250│ │   input, focused on open
 │ └──────────────────────────────────────┘ │
@@ -27,11 +27,12 @@ Wayland compositor with layer-shell (Hyprland, Sway, niri, KDE …).
 | Shift+Enter | new line |
 | Tab / Shift+Tab | next / previous tab of the function bar |
 | Ctrl+N / Ctrl+P | next / previous alternative (the cycle and back buttons) |
-| Ctrl+S | swap the languages (the ⇄ tab) |
+| Ctrl+S | switch between the two directions |
 | Escape | back to the translate tab, or close |
 
-The function bar has four tabs: the current pair, ⇄ (an action: it swaps the
-languages and moves the translation into the input), **From** and **To**
+The function bar has four tabs: language 1 → language 2, the same pair the
+other way round (switching between the two moves the last translation into the
+input), **From** and **To**
 (a search over the languages; ✓ marks those ready for the other side,
 a download mark those that are not — choosing one offers the download).
 

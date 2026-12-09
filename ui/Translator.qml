@@ -6,12 +6,13 @@ import qs
 
 // The translator: a centred overlay card with the function bar on top.
 //   tab 1  "DE → EN"  input field (focused on open) over the output field
-//   tab 2  ⇄          swaps the languages (and the texts) — an action tab
+//   tab 2  "EN → DE"  the same the other way round; switching between the
+//                     two takes the last translation into the input
 //   tab 3  From       search the input language
 //   tab 4  To         search the output language
 // Keys: Tab / Shift+Tab between the tabs, Enter copies the translation and
 // closes, Shift+Enter is a new line, Ctrl+N / Ctrl+P next / previous
-// alternative, Ctrl+S swaps, Escape closes.
+// alternative, Ctrl+S switches between the two directions, Escape closes.
 PanelWindow {
   id: win
 
@@ -34,8 +35,15 @@ PanelWindow {
   readonly property string bin: Quickshell.shellDir + "/../bin/fabric-translator"
 
   // --- state
-  property string from: "de"
-  property string to: "en"
+  // Language 1 and 2 (the From and To tabs set them); tab 1 translates
+  // 1 → 2, tab 2 the other way round.
+  property string lang1: "de"
+  property string lang2: "en"
+  property bool reversed: false
+  readonly property string from: reversed ? lang2 : lang1
+  readonly property string to: reversed ? lang1 : lang2
+  readonly property string pairTab: reversed ? "reverse" : "forward"
+  function isPairTab(key) { return key === "forward" || key === "reverse" }
   property var langList: []          // [{ code, name, native }]
   property var pairs: []             // installed model pairs, "de-en"
   property var results: []
@@ -113,25 +121,34 @@ PanelWindow {
     onLoaded: {
       try {
         const c = JSON.parse(text())
-        if (c.from) win.from = c.from
-        if (c.to) win.to = c.to
+        if (c.from) win.lang1 = c.from
+        if (c.to) win.lang2 = c.to
+        win.reversed = !!c.reversed
+        fbar.current = win.pairTab
       } catch (e) {}
     }
   }
-  function save() { config.setText(JSON.stringify({ from: from, to: to }, null, 1) + "\n") }
+  function save() { config.setText(JSON.stringify({ from: lang1, to: lang2, reversed: reversed }, null, 1) + "\n") }
 
+  // The From/To tabs chose language 1 and 2.
   function setLangs(a, b) {
-    from = a; to = b
+    lang1 = a; lang2 = b
     save()
-    fbar.current = "translate"
-    if (!ready(a, b)) { results = []; note = ""; missing = true; return }
+    fbar.current = pairTab
+    if (!ready(from, to)) { results = []; note = ""; missing = true; return }
     debounce.restart()
   }
-  function swap() {
+  // Tab 1 ⇄ tab 2: the direction flips and the translation becomes the input.
+  function setReversed(r) {
+    if (r === reversed) return
     const out = current
-    setLangs(to, from)
-    if (out) input.text = out
+    reversed = r
+    save()
+    if (out) input.text = out          // re-translates through onTextChanged
+    else debounce.restart()
+    if (!ready(from, to)) { results = []; note = ""; missing = true }
   }
+  function swap() { fbar.current = reversed ? "forward" : "reverse" }
 
   // --- installing a pair, with progress lines in the status row
   Process {
@@ -172,7 +189,7 @@ PanelWindow {
   onVisibleChanged: if (visible) opened()
   Component.onCompleted: { loadLangs(); opened() }
   function opened() {
-    fbar.current = "translate"
+    fbar.current = pairTab
     status = installing ? status : ""
     input.forceActiveFocus()
     input.selectAll()
@@ -181,7 +198,7 @@ PanelWindow {
   // Keys shared by every field.
   function commonKeys(event) {
     if (event.key === Qt.Key_Escape) {
-      if (fbar.current !== "translate") { fbar.current = "translate"; input.forceActiveFocus() }
+      if (!isPairTab(fbar.current)) { fbar.current = pairTab; input.forceActiveFocus() }
       else win.closeRequested()
     } else if (event.key === Qt.Key_Tab) fbar.cycle(1)
     else if (event.key === Qt.Key_Backtab) fbar.cycle(-1)
@@ -202,14 +219,13 @@ PanelWindow {
     FunctionBar {
       id: fbar
       tabs: [
-        { key: "translate", icon: Theme.glyph(0xF05CA), label: win.langName(win.from) + "  →  " + win.langName(win.to) },
-        { key: "swap", icon: Theme.glyph(0xF04E1), action: true },
+        { key: "forward", icon: Theme.glyph(0xF05CA), label: win.langName(win.lang1) + "  →  " + win.langName(win.lang2) },
+        { key: "reverse", icon: Theme.glyph(0xF04E1), label: win.langName(win.lang2) + "  →  " + win.langName(win.lang1) },
         { key: "from", label: "From" },
         { key: "to", label: "To" }
       ]
-      onTriggered: key => { if (key === "swap") win.swap() }
       onCurrentChanged: {
-        if (current === "translate") input.forceActiveFocus()
+        if (win.isPairTab(current)) { win.setReversed(current === "reverse"); input.forceActiveFocus() }
         else picker.open(current)
       }
     }
@@ -225,12 +241,12 @@ PanelWindow {
       Item {
         id: body
         anchors { fill: parent; margins: 16 }
-        implicitHeight: fbar.current === "translate" ? translateView.implicitHeight : picker.implicitHeight
+        implicitHeight: win.isPairTab(fbar.current) ? translateView.implicitHeight : picker.implicitHeight
 
         // ------------------------------------------------ tab 1: translate
         Column {
           id: translateView
-          visible: fbar.current === "translate"
+          visible: win.isPairTab(fbar.current)
           width: parent.width
           spacing: 10
 
@@ -344,12 +360,12 @@ PanelWindow {
           visible: fbar.current === "from" || fbar.current === "to"
           width: parent.width
           langs: win.langList
-          selected: fbar.current === "from" ? win.from : win.to
-          readyFor: code => fbar.current === "from" ? win.ready(code, win.to) : win.ready(win.from, code)
+          selected: fbar.current === "from" ? win.lang1 : win.lang2
+          readyFor: code => fbar.current === "from" ? win.ready(code, win.lang2) : win.ready(win.lang1, code)
           keyHandler: event => win.commonKeys(event)
           onChosen: code => {
-            if (fbar.current === "from") win.setLangs(code, code === win.to ? win.from : win.to)
-            else win.setLangs(code === win.from ? win.to : win.from, code)
+            if (fbar.current === "from") win.setLangs(code, code === win.lang2 ? win.lang1 : win.lang2)
+            else win.setLangs(code === win.lang1 ? win.lang2 : win.lang1, code)
             input.forceActiveFocus()
           }
         }
